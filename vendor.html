@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampusBite · LPU — Vendor Portal</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header class="top"><div class="w bar"><div class="brand">🍛 CampusBite <b>LPU</b> <span class="mu" style="font-weight:600;font-size:14px">Vendor</span></div>
+<nav aria-label="Main"><a href="index.html" target="_blank" rel="noopener">Order Food</a><a href="vendor.html" aria-current="page">Vendor Portal <span class="bdg" id="vb"></span></a></nav></div></header>
+<main class="w" id="app"></main>
+<footer><p>CampusBite · LPU Food Court Prototype | Demo mode — no real payments are processed</p><button data-a="reset">Reset demo</button></footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+<script src="shared.js"></script>
+<script>
+let vs=sessionStorage.getItem('cb-vs')||'VR';
+function vo(o){const m=Math.floor((Date.now()-o.t)/6e4),cl=o.status<2?(m>=10?'red':m>=5?'amber':''):'';
+return `<div class="vo ${cl}"><div class="oh"><span><b class="tokn" style="font-size:17px">${o.tok}</b> ${ESC(o.name)}</span><span class="bdg ${cl=='red'?'er':cl?'wn':''}">${o.status<2?'waiting '+m+' min':STEP[o.mode][o.status]}</span></div>
+<p style="margin:4px 0">${o.items.map(i=>i.q+'× '+i.n).join(', ')}</p><p class="mu" style="margin:0">${o.mode=='pickup'?'Pickup '+o.slot:'Deliver: '+ESC(o.drop)+(o.note?' · “'+ESC(o.note)+'”':'')} · ${o.pay=='cash'?(o.mode=='pickup'?'Collect payment':'Cash on delivery'):'Paid online'}</p>
+<div class="acts"><button class="btn sm" data-a="adv" data-o="${o.id}">${VERB[o.mode][o.status]}</button>${o.status<2?`<button class="btn alt sm" data-a="rej" data-o="${o.id}">Reject</button>`:''}</div></div>`}
+function draw(){const s=stl(vs),v=sv(s.id),q=SH.orders.filter(o=>o.s==s.id&&active(o)).sort((a,b)=>a.t-b.t);
+const g=(t,k)=>{const a=q.filter(o=>o.status==k);return `<div class="grp"><h4>${t} <span class="bdg">${a.length}</span></h4>${a.map(vo).join('')||'<p class="mu">Nothing here.</p>'}</div>`};
+const rv=SH.rev.filter(r=>r.s==s.id).reverse();
+$('#vb').textContent=SH.orders.filter(active).length||'';
+$('#app').innerHTML=`<p class="note">Demo shortcut: in a real deployment this portal would sit behind vendor login.</p>
+<label style="max-width:360px">Managing stall<select data-a="vs">${ST.map(x=>`<option value="${x.id}" ${x.id==s.id?'selected':''}>${x.e} ${x.n}</option>`).join('')}</select></label>
+<div class="stats"><div class="card"><b>${q.filter(o=>o.status==0).length}</b>New</div><div class="card"><b>${q.filter(o=>o.status==1).length}</b>Preparing</div><div class="card"><b>${q.filter(o=>o.status==2).length}</b>Ready / Out</div></div>
+<div class="vgrid"><div>
+<section class="card"><h2 style="margin-top:0">Rush &amp; Capacity Controls</h2>
+<button class="btn ${v.paused?'':'alt'}" data-a="pause">${v.paused?'Resume Digital Orders':'Pause During Rush'}</button>
+<label>Crowd level &amp; prep estimate<select data-a="lv" ${v.paused?'disabled':''}>${Object.keys(LV).map(k=>`<option value="${k}" ${k==v.lv?'selected':''}>${LV[k].n} (~${LV[k].m} min)</option>`).join('')}</select></label>
+${q.length>5&&(v.lv=='low'||v.lv=='normal')&&!v.paused?'<p class="note">'+q.length+' active orders. Consider switching to Busy.</p>':''}</section>
+<section class="card"><h2 style="margin-top:0">Incoming Prep Queue</h2>${g('New',0)}${g('Preparing',1)}${g('Ready / Out',2)}</section></div>
+<div><section class="card"><h2 style="margin-top:0">Menu Availability &amp; Prices</h2>${s.it.map((it,i)=>{const x=v.it[i];return `<div class="mrow"><img class="di sm" src="${img(s.id,i)}" alt=""><span class="dot ${it[2]?'nv':'v'}"></span><span class="nm">${it[0]}</span><input type="number" min="1" max="999" value="${x.p}" data-a="price" data-i="${i}" aria-label="Price of ${it[0]} in rupees"><button class="btn ${x.out?'':'alt'}" data-a="tog" data-i="${i}">${x.out?'Make Available':'Set Sold Out'}</button></div>`}).join('')}</section>
+<aside class="card"><h2 style="margin-top:0">Student Feedback Inbox</h2>${rv.map(r=>`<div class="rv"><b>${r.tok}</b> <span class="star" aria-label="${r.st} of 5 stars">${'★'.repeat(r.st)}${'☆'.repeat(5-r.st)}</span> <span class="mu">${r.tm}${r.tags.length?' · '+r.tags.join(', '):''}</span>${r.c?`<p style="margin:4px 0">${ESC(r.c)}</p>`:''}${r.reply?`<p class="note">Your reply: ${ESC(r.reply)}</p>`:`<form data-reply="${r.id}"><input name="r" maxlength="120" placeholder="Short reply…" aria-label="Reply to ${r.tok}"><button class="btn sm">Reply</button></form>`}</div>`).join('')||'<p class="mu">No feedback yet.</p>'}</aside></div></div>`}
+const render=()=>{push();draw()};
+function act(b){pull();const a=b.dataset.a,i=b.dataset.i,v=b.dataset.v??b.value,o=()=>SH.orders.find(x=>x.id==b.dataset.o);
+if(a=='vs'){vs=v;sessionStorage.setItem('cb-vs',vs);draw()}
+else if(a=='pause'){const x=sv(vs);x.paused=!x.paused;toast(stl(vs).n+(x.paused?' paused':' resumed'));render()}
+else if(a=='lv'){sv(vs).lv=v;render()}
+else if(a=='tog'){const x=cur(vs,i);x.out=!x.out;render()}
+else if(a=='price'){const x=cur(vs,i),n=Math.round(+b.value);if(n>0&&n<1000)x.p=n;else b.value=x.p;push()}
+else if(a=='adv'){advance(o());render()}
+else if(a=='rej'){const x=o();openDlg('rej',`<form method="dialog"><h3>Reject ${x.tok}?</h3><fieldset><legend>Reason (shown to student)</legend>${['Item finished','Too busy right now','Other'].map((t,k)=>`<label class="chip"><input type="radio" name="why" value="${t}" required ${k?'':'checked'}><span>${t}</span></label>`).join('')}</fieldset><div class="acts"><button class="btn" value="ok">Reject order</button><button class="btn alt" value="no" formnovalidate>Back</button></div></form>`,x.id)}
+else if(a=='reset')openDlg('reset','<form method="dialog"><h3>Reset demo?</h3><p>This clears all orders, ratings and vendor changes for both sites.</p><div class="acts"><button type="button" class="btn" data-a="resetgo">Reset</button><button class="btn alt" value="no">Cancel</button></div></form>');
+else if(a=='resetgo'){SH=freshSH();render()}}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;act(b);if(b.closest('dialog'))$('#dlg').close()});
+document.addEventListener('change',e=>{const b=e.target;if(b.dataset&&b.dataset.a&&b.tagName!='BUTTON')act(b)});
+document.addEventListener('submit',e=>{const f=e.target;
+ if(f.dataset.reply){e.preventDefault();pull();const t=f.elements.r.value.trim(),r=SH.rev.find(x=>x.id==f.dataset.reply);if(t){r.reply=t;toast('Reply sent');render()}return}
+ if(f.closest('dialog')&&e.submitter&&e.submitter.value=='ok'){pull();const o=SH.orders.find(x=>x.id==$('#dlg').dataset.o);o.x='Rejected: '+new FormData(f).get('why');toast(o.tok+' rejected');render()}});
+/* live sync: new orders and cancellations from the student site appear here */
+const busy=()=>document.activeElement&&document.activeElement.matches('input,select,textarea');
+onSync(d=>{d.neu.forEach(o=>toast('New order '+o.tok+' from '+o.name));d.chg.forEach(o=>{if(o.x)toast(o.tok+' was cancelled')});if(!busy())draw();else $('#vb').textContent=SH.orders.filter(active).length||''});
+setInterval(()=>{pull();if(!busy())draw()},15000);
+draw();
+</script></body></html>

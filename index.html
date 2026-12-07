@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampusBite · LPU — Order Food</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header class="top"><div class="w bar"><div class="brand">🍛 CampusBite <b>LPU</b></div>
+<nav aria-label="Main"><a href="index.html" aria-current="page">Order Food</a><a href="vendor.html" target="_blank" rel="noopener">Vendor Portal <span class="bdg" id="vb"></span></a></nav></div></header>
+<main class="w">
+<section class="hero"><h1>Skip the queue. Eat on time.</h1><p>Order ahead for counter pickup or get it delivered anywhere on campus.</p>
+<div class="srch"><input id="q" type="search" placeholder="Search stalls or dishes (dosa, chai, wrap…)" aria-label="Search stalls or dishes"></div></section>
+<div class="seg" role="group" aria-label="Fulfillment">
+<button data-a="mode" data-v="pickup"><span>🏃 Pickup at Counter</span><small id="pk"></small></button>
+<button data-a="mode" data-v="delivery"><span>🛵 Campus Delivery</span><small>₹15 flat · Free on ₹199+</small></button></div>
+<div class="sub"><button data-a="sub" data-v="menu">Stalls &amp; Menu</button><button data-a="sub" data-v="orders">My Orders <span class="bdg" id="ob"></span></button></div>
+<div class="grid"><div>
+<section id="menuSec"><div class="pills" id="pills"></div><div class="sgrid" id="stalls"></div></section>
+<section id="ordSec" hidden></section></div>
+<aside id="cart" aria-label="Your cart"></aside></div>
+</main>
+<div id="bar" hidden></div>
+<footer><p>CampusBite · LPU Food Court Prototype | Demo mode — no real payments are processed</p><button data-a="reset">Reset demo</button></footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+<script src="shared.js"></script>
+<script>
+const CATS=[['all','All'],['quick','Quick (≤10 min)'],['veg','Pure Veg'],['meals','Meals'],['snacks','Snacks & Chai']];
+const PK='campusbite-student-v2';
+const fp=()=>({name:'',pay:'upi',drop:'',mode:'pickup',slot:'',cart:{s:null,l:{}},auto:0});
+let P,tm;try{P=Object.assign(fp(),JSON.parse(localStorage.getItem(PK)||'{}'))}catch(e){P=fp()}
+const saveP=()=>{try{localStorage.setItem(PK,JSON.stringify(P))}catch(e){}};
+const U={sub:'menu',cat:'all',q:'',note:'',unseen:0,open:0};
+
+function calc(){const c=P.cart,s=c.s&&stl(c.s);let sub=0,n=0;for(const i in c.l){sub+=cur(c.s,i).p*c.l[i].q;n+=c.l[i].q}const d=P.mode=='delivery'&&n,fee=d&&sub<199?15:0;return{s,sub,n,fee,tot:sub+(d?5:0)+fee}}
+function probs(){const c=calc(),a=[];if(!c.n)return['Add items to your cart'];if(sv(c.s.id).paused)a.push('This stall is paused for digital orders');
+ for(const i in P.cart.l)if(cur(c.s.id,i).out){a.push('Remove sold-out items');break}
+ if(!P.name.trim())a.push('Enter your first name');
+ if(P.mode=='pickup'){const x=slots(c.s).find(x=>x.l==P.slot);if(!x||!x.left)a.push('Choose a pickup window')}else if(!P.drop)a.push('Choose a drop point');return a}
+const stepper=(i,q)=>`<span class="qty${U.pop==i?' pop':''}"><button data-a="dec" data-i="${i}" aria-label="Remove one">−</button><b>${q}</b><button data-a="inc" data-i="${i}" aria-label="Add one">+</button></span>`;
+
+function renderHero(){document.querySelectorAll('[data-a=mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==P.mode));
+ const m=Math.min(...ST.filter(s=>!sv(s.id).paused).map(prep));$('#pk').textContent='Free · earliest window in ~'+(isFinite(m)?m:'–')+' min'}
+function renderStalls(){const q=U.q.toLowerCase().trim(),L=ST.filter(s=>{if(U.cat=='quick'&&prep(s)>10)return 0;if(U.cat=='veg'&&!s.pv)return 0;if((U.cat=='meals'||U.cat=='snacks')&&!s.cat.includes(U.cat))return 0;return!q||(s.n+' '+s.it.map(i=>i[0]).join(' ')).toLowerCase().includes(q)});
+$('#stalls').innerHTML=L.map(s=>{const v=sv(s.id),m=LV[v.lv];return `<article class="card stall${v.paused?' off':''}"><div class="ban"><img src="${img(s.id,BAN[s.id])}" alt="${s.n}" loading="lazy"><span class="rt">★ ${RT[s.id][0]} <small>(${RT[s.id][1]})</small></span><span class="bdg ${v.paused||v.lv=='heavy'?'er':v.lv=='busy'?'wn':'ok'}">${v.paused?'Paused':'~'+m.m+' min'}</span><div class="bt"><h3>${s.n}</h3><small>Counter ${s.c} · ${s.d}</small></div></div><div class="sb">${v.paused?`<p class="note">Digital orders paused for the rush. Please walk up to Counter ${s.c}.</p>`:v.lv=='heavy'?'<p class="note">Heavy rush: fewer pickup windows, longer prep.</p>':''}<ul>${s.it.map((it,i)=>{const x=v.it[i],l=P.cart.s==s.id&&P.cart.l[i];return `<li class="${x.out?'so':''}"><img class="di" src="${img(s.id,i)}" alt="${it[0]}" loading="lazy"><div class="nm"><div><span class="dot ${it[2]?'nv':'v'}" title="${it[2]?'Non-veg':'Veg'}"></span> ${it[0]}${POP[s.id].includes(i)?' <em class="tag">🔥 Popular</em>':''}${x.out?' <em class="bdg er">Sold out</em>':''}</div><b>₹${x.p}</b></div>${l?stepper(i,l.q):`<button class="btn sm" data-a="add" data-s="${s.id}" data-i="${i}" ${x.out||v.paused?'disabled':''} aria-label="Add ${it[0]}">Add</button>`}</li>`}).join('')}</ul></div></article>`}).join('')||'<p class="card mu">No stalls match. Try another filter or search.</p>'}
+function renderOrders(){const L=SH.orders.slice().reverse();$('#ordSec').innerHTML=`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-a="auto" ${P.auto?'checked':''}> Demo auto-progress (advances every few seconds)</label>`+(L.map(o=>{const st=STEP[o.mode],can=!o.x&&o.status==0&&Date.now()-o.t<12e4,rev=SH.rev.find(r=>r.oid==o.id);
+return `<article class="card"><div class="oh"><div><span class="tokn">${o.tok}</span> <span class="mu">${o.sn}</span></div><span class="bdg ${o.x?'er':o.status>=2?'ok':'wn'}">${o.x?o.x.split(':')[0]:st[o.status]}</span></div>
+<p class="eta">${o.mode=='pickup'?`Pickup window <b>${o.slot}</b>`:`Deliver to <b>${ESC(o.drop)}</b> · ETA ${o.eta}${o.note?' · “'+ESC(o.note)+'”':''}`}</p>
+<p class="mu">${o.items.map(i=>i.q+'× '+i.n).join(', ')} · <b>₹${o.tot}</b> · ${o.pay=='cash'?(o.mode=='pickup'?'Pay at Counter':'Pay on Delivery'):o.pay=='upi'?'UPI':'Campus Wallet'} · for ${ESC(o.name)}</p>
+${o.x?(o.x.startsWith('Rej')?`<p class="note er">${ESC(o.x)}. Please order again or try another stall.</p>`:''):`<ol class="steps">${st.map((s,i)=>`<li class="${i<o.status?'done':i==o.status?'now':''}" ${i==o.status?'aria-current="step"':''}>${s}</li>`).join('')}</ol>${o.mode=='pickup'&&o.pay=='cash'&&o.status<3?'<p class="mu">Pay at Counter orders are held for 10 min after ready.</p>':''}`}
+${rev&&rev.reply?`<p class="note">Vendor reply: ${ESC(rev.reply)}</p>`:''}
+<div class="acts">${!o.x&&o.status<3?`<button class="btn alt sm" data-a="adv" data-o="${o.id}">Next Step (Demo)</button>`:''}${!o.x&&o.status>=2&&!o.rated?`<button class="btn sm" data-a="rate" data-o="${o.id}">Rate Order</button>`:''}${o.rated?'<span class="bdg ok">Rated ✓</span>':''}${can?`<button class="btn alt sm" data-a="cancel" data-o="${o.id}">Cancel order</button>`:''}<button class="btn alt sm" data-a="re" data-o="${o.id}">Reorder</button></div></article>`}).join('')||'<div class="card empty mu">No orders yet. <button class="btn sm" data-a="sub" data-v="menu">Browse stalls</button></div>')}
+function chk(){const p=probs(),b=$('#place');if(!b)return;b.disabled=!!p.length;$('#why').textContent=p.join(' · ')}
+function renderCart(){const c=calc(),el=$('#cart'),head='<div class="ch"><h2>Your Cart</h2><button class="x" data-a="closecart" aria-label="Close cart">✕</button></div>';
+if(!c.n){el.innerHTML=head+'<p class="mu empty">Your cart is empty. Add dishes from a stall to get started.</p>';return bar(c)}
+const v=sv(c.s.id),p=prep(c.s);
+let h=head+`<p class="mu">From <b>${c.s.n}</b> · prep ~${p} min</p>`;
+if(v.paused)h+='<p class="note er">This stall paused digital orders. Remove items or walk up to the counter.</p>';
+h+='<ul class="lines">'+Object.keys(P.cart.l).map(i=>{const l=P.cart.l[i],x=cur(c.s.id,i);return `<li><img class="di sm" src="${img(c.s.id,i)}" alt=""><span class="nm">${c.s.it[i][0]}${x.out?' <em class="bdg er">Sold out, remove</em>':''}${x.p!=l.p?` <em class="bdg wn">Price updated (was ₹${l.p})</em>`:''}</span>${stepper(i,l.q)}<b>₹${x.p*l.q}</b></li>`}).join('')+'</ul>';
+if(P.mode=='pickup'){const sl=slots(c.s);if(!sl.some(x=>x.l==P.slot&&x.left))P.slot=(sl.find(x=>x.left)||{}).l||'';
+h+=`<fieldset><legend>Pickup window${P.slot==sl[0].l?' (earliest selected)':''}</legend>${sl.map(x=>`<label class="chip${x.left?'':' dis'}"><input type="radio" name="slot" value="${x.l}" data-a="slot" ${x.l==P.slot?'checked':''} ${x.left?'':'disabled'}><span>${x.l}<small>${x.left?x.left+' left':'Full'}</small></span></label>`).join('')}</fieldset>`}
+else h+=`<label>Drop point<select data-a="drop"><option value="">Choose a drop point…</option>${DR.map(d=>`<option value="${d[0]}" ${d[0]==P.drop?'selected':''}>${d[0]} (${d[1]+p}–${d[2]+p} min)</option>`).join('')}</select></label><label>Drop note (optional)<input id="note" maxlength="80" placeholder="e.g. Room 214, call on arrival" value="${ESC(U.note)}"></label>`;
+h+=`<label>Your first name<input id="nm" maxlength="20" autocomplete="given-name" placeholder="Shown on your token" value="${ESC(P.name)}"></label><label>Payment method<select data-a="pay">${[['upi','UPI'],['wallet','Campus Wallet'],['cash',P.mode=='pickup'?'Pay at Counter':'Pay on Delivery']].map(o=>`<option value="${o[0]}" ${o[0]==P.pay?'selected':''}>${o[1]}</option>`).join('')}</select></label>
+<dl class="sum"><dt>Subtotal</dt><dd>₹${c.sub}</dd>${P.mode=='delivery'?`<dt>Packaging</dt><dd>₹5</dd><dt>Delivery fee</dt><dd>${c.fee?'₹15':'Free'}</dd>`:'<dt>Pickup</dt><dd>Free</dd>'}<dt class="tot">Total</dt><dd class="tot">₹${c.tot}</dd></dl>`;
+if(P.mode=='delivery'&&c.sub<199)h+=`<p class="nudge">Add ₹${199-c.sub} more for free delivery.</p>`;
+h+=`<p id="why" class="mu" role="status"></p><button class="btn big" id="place" data-a="place">Place Order · ₹${c.tot}</button>`;
+el.innerHTML=h;chk();bar(c)}
+function bar(c){const b=$('#bar');b.hidden=!c.n||U.sub!='menu';b.innerHTML=c.n?`<button class="btn big" data-a="opencart">${c.n} item${c.n>1?'s':''} · ₹${c.tot} — View Cart</button>`:''}
+function badges(){const ob=$('#ob');ob.textContent=SH.orders.length||'';ob.classList.toggle('ping',!!U.unseen);$('#vb').textContent=SH.orders.filter(active).length||''}
+function views(){document.querySelectorAll('.sub button').forEach(b=>b.setAttribute('aria-current',b.dataset.v==U.sub));$('#menuSec').hidden=U.sub!='menu';$('#ordSec').hidden=U.sub!='orders';$('#cart').classList.toggle('open',!!U.open);
+ $('#pills').innerHTML=CATS.map(c=>`<button class="pill" data-a="cat" data-v="${c[0]}" aria-pressed="${U.cat==c[0]}">${c[1]}</button>`).join('')}
+const draw=()=>{renderHero();renderStalls();renderOrders();renderCart();badges();views()};
+const render=()=>{push();saveP();draw()};
+function setAuto(){clearInterval(tm);if(P.auto)tm=setInterval(()=>{pull();SH.orders.forEach(advance);if(U.sub!='orders')U.unseen=1;render()},7000)}
+function addItem(s,i){if(P.cart.s!=s)P.cart={s,l:{}};P.cart.l[i]={q:1,p:cur(s,i).p};U.pop=i;render();U.pop=''}
+
+function act(b){pull();const a=b.dataset.a,i=b.dataset.i,v=b.dataset.v??b.value,o=()=>SH.orders.find(x=>x.id==b.dataset.o);
+if(a=='mode'){P.mode=v;render()}
+else if(a=='sub'){U.sub=v;if(v=='orders')U.unseen=0;render()}
+else if(a=='cat'){U.cat=v;renderStalls();views()}
+else if(a=='add'){const s=b.dataset.s;if(P.cart.s&&P.cart.s!=s&&calc().n)openDlg('c',`<form method="dialog"><h3>Start a new cart?</h3><p>Your cart has items from ${stl(P.cart.s).n}. Orders are one stall at a time. Start a new cart with ${stl(s).n}?</p><div class="acts"><button type="button" class="btn" data-a="newcart" data-s="${s}" data-i="${i}">Start new cart</button><button class="btn alt" value="no">Keep current</button></div></form>`);else addItem(s,i)}
+else if(a=='newcart')addItem(b.dataset.s,i);
+else if(a=='inc'){const l=P.cart.l[i];l.q=Math.min(10,l.q+1);l.p=cur(P.cart.s,i).p;U.pop=i;render();U.pop=''}
+else if(a=='dec'){const l=P.cart.l[i];if(--l.q<=0)delete P.cart.l[i];else l.p=cur(P.cart.s,i).p;if(!Object.keys(P.cart.l).length){P.cart={s:null,l:{}};U.open=0}render()}
+else if(a=='slot'){P.slot=v;chk();saveP()}
+else if(a=='drop'){P.drop=v;chk();saveP()}
+else if(a=='pay'){P.pay=v;saveP()}
+else if(a=='opencart'){U.open=1;views()}else if(a=='closecart'){U.open=0;views()}
+else if(a=='place')place();
+else if(a=='adv'){advance(o());render()}
+else if(a=='cancel'){const x=o();if(x.status==0&&Date.now()-x.t<12e4){x.x='Cancelled by you';toast(x.tok+' cancelled')}else toast('Too late to cancel, the stall has started');render()}
+else if(a=='re'){const x=o(),s=stl(x.s),l={};x.items.forEach(it=>{const k=s.it.findIndex(z=>z[0]==it.n);if(k>=0&&!cur(s.id,k).out)l[k]={q:it.q,p:cur(s.id,k).p}});
+ if(sv(s.id).paused)toast(s.n+' is paused right now');else if(!Object.keys(l).length)toast('Those items are sold out');else{P.cart={s:s.id,l};U.sub='menu';U.open=1;toast('Items added to your cart');render()}}
+else if(a=='rate'){const x=o();openDlg('rate',`<form method="dialog"><h3>Rate ${x.tok}</h3><fieldset class="stars"><legend class="mu">Overall rating</legend>${[5,4,3,2,1].map(n=>`<input type="radio" name="st" id="s${n}" value="${n}" required><label for="s${n}" title="${n} star${n>1?'s':''}">★</label>`).join('')}</fieldset>
+<label>Was it on time?<select name="tm"><option>On time</option><option>Slightly late</option><option>Very late</option></select></label><fieldset><legend>Quick tags</legend>${['Hot & fresh','Tasty','Good packaging','Value for money','Too oily'].map(t=>`<label class="chip"><input type="checkbox" name="tg" value="${t}"><span>${t}</span></label>`).join('')}</fieldset>
+<label>Comment (optional)<textarea name="c" rows="2" maxlength="160"></textarea></label><div class="acts"><button class="btn" value="ok">Submit</button><button class="btn alt" value="no" formnovalidate>Cancel</button></div></form>`,x.id)}
+else if(a=='auto'){P.auto=b.checked?1:0;setAuto();saveP()}
+else if(a=='reset')openDlg('reset','<form method="dialog"><h3>Reset demo?</h3><p>This clears the cart, all orders, ratings and vendor changes for both sites.</p><div class="acts"><button type="button" class="btn" data-a="resetgo">Reset</button><button class="btn alt" value="no">Cancel</button></div></form>');
+else if(a=='resetgo'){SH=freshSH();P=fp();U.unseen=0;U.sub='menu';setAuto();render()}}
+function place(){if(probs().length)return;const c=calc(),p=prep(c.s),d=DR.find(x=>x[0]==P.drop),tok='#'+c.s.id+'-'+(++SH.cnt[c.s.id]);
+const o={id:++SH.n,tok,s:c.s.id,sn:c.s.n,mode:P.mode,slot:P.mode=='pickup'?P.slot:'',drop:P.mode=='delivery'?P.drop:'',eta:d&&P.mode=='delivery'?(d[1]+p)+'–'+(d[2]+p)+' min':'',note:P.mode=='delivery'?U.note.trim():'',name:P.name.trim(),pay:P.pay,items:Object.keys(P.cart.l).map(i=>({n:c.s.it[i][0],q:P.cart.l[i].q})),tot:c.tot,status:0,t:Date.now(),x:'',rated:0};
+SH.orders.push(o);P.cart={s:null,l:{}};U.note='';U.sub='orders';U.open=0;U.unseen=0;render();
+openDlg('info',`<form method="dialog"><h3>Order placed ✓</h3><p class="tokn">${o.tok}</p><p>${o.mode=='pickup'?'Pickup window <b>'+o.slot+'</b> at Counter '+c.s.c:'Delivering to <b>'+ESC(o.drop)+'</b>, ETA '+o.eta}</p><p>Total <b>₹${o.tot}</b></p><button class="btn big">Track my order</button></form>`)}
+
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;act(b);if(b.closest('dialog'))$('#dlg').close()});
+document.addEventListener('change',e=>{const b=e.target;if(b.dataset&&b.dataset.a&&b.tagName!='BUTTON')act(b)});
+document.addEventListener('input',e=>{const t=e.target;if(t.id=='nm'){P.name=t.value;chk();saveP()}else if(t.id=='note')U.note=t.value;else if(t.id=='q'){U.q=t.value;renderStalls()}});
+document.addEventListener('submit',e=>{const f=e.target;if(f.closest('dialog')&&e.submitter&&e.submitter.value=='ok'){pull();const d=new FormData(f),k=$('#dlg').dataset.k,o=SH.orders.find(x=>x.id==$('#dlg').dataset.o);
+ if(k=='rate'){o.rated=1;SH.rev.push({id:Date.now(),oid:o.id,s:o.s,tok:o.tok,st:+d.get('st'),tm:d.get('tm'),tags:d.getAll('tg'),c:(d.get('c')||'').trim(),reply:''});toast('Thanks for rating '+o.tok)}render()}});
+/* live sync: vendor actions in the other tab show up here */
+onSync(d=>{d.chg.forEach(o=>{toast(o.tok+' is '+(o.x?o.x.split(':')[0]:STEP[o.mode][o.status]));if(U.sub!='orders')U.unseen=1});draw()});
+setInterval(()=>{pull();renderOrders();badges()},15000);
+draw();setAuto();
+</script></body></html>
